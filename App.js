@@ -1,248 +1,273 @@
-import React, { useState, useEffect } from 'react';
+import React, { Component } from 'react';
 import { 
   StyleSheet, 
   Text, 
   View, 
-  FlatList, 
-  ActivityIndicator, 
-  SafeAreaView, 
-  StatusBar,
-  RefreshControl,
-  TouchableOpacity
+  TextInput, 
+  TouchableOpacity, 
+  ScrollView, 
+  SafeAreaView 
 } from 'react-native';
-import { User, Mail, Globe, ShieldCheck } from 'lucide-react-native';
 
-// 🔒 SECURITY CONSIDERATION (HTTPS): Enforcing an explicit HTTPS protocol to encrypt transport-layer payloads
-const API_URL = 'https://jsonplaceholder.typicode.com/users';
+// ==========================================
+// OOP Controller & Core Logic Classes
+// ==========================================
 
-export default function App() {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState(null);
+class EventLogger {
+  constructor(updateUiCallback) {
+    this.updateUiCallback = updateUiCallback;
+    this.logs = [];
+  }
 
-  // 🌐 DATA FETCHING INTERFACE
-  const fetchUsers = async () => {
-    try {
-      const response = await fetch(API_URL);
-      if (!response.ok) {
-        throw new Error(`HTTP network error! Status: ${response.status}`);
-      }
-      const data = await response.json();
-      
-      // 🛡️ SECURITY CONSIDERATION (INPUT VALIDATION & SANITIZATION):
-      // Validating incoming data layout structures to prevent undefined app state crashes or injection attempts
-      const validatedData = data.map(user => ({
-        id: String(user.id || Math.random()),
-        name: String(user.name || 'Anonymous User').trim(),
-        email: String(user.email || 'No email registered').toLowerCase().trim(),
-        website: String(user.website || 'N/A').trim(),
-        company: String(user.company?.name || 'Independent').trim()
-      }));
-
-      setUsers(validatedData);
-      setError(null);
-    } catch (err) {
-      setError('Network communication failure. Please verify connection and retry.');
-      console.error(err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const onRefresh = () => {
-    setRefreshing(true);
-    fetchUsers();
-  };
-
-  // 📱 RECYCLERVIEW EQUIVALENT: Optimized item views for rows
-  const UserCard = ({ item }) => (
-    <View style={styles.card}>
-      <View style={styles.avatarContainer}>
-        <User color="#4F46E5" size={24} />
-      </View>
-      <View style={styles.infoContainer}>
-        <Text style={styles.nameText}>{item.name}</Text>
-        <Text style={styles.companyText}>{item.company}</Text>
-        
-        <View style={styles.detailRow}>
-          <Mail color="#6B7280" size={14} style={styles.icon} />
-          <Text style={styles.detailText}>{item.email}</Text>
-        </View>
-
-        <View style={styles.detailRow}>
-          <Globe color="#6B7280" size={14} style={styles.icon} />
-          <Text style={styles.detailText}>{item.website}</Text>
-        </View>
-      </View>
-    </View>
-  );
-
-  return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" />
-      
-      {/* Dynamic App Header bar */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>API Consumer</Text>
-        <View style={styles.securityBadge}>
-          <ShieldCheck color="#10B981" size={16} />
-          <Text style={styles.securityText}>HTTPS Verified</Text>
-        </View>
-      </View>
-
-      {/* Interface Rendering logic based on state */}
-      {loading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#4F46E5" />
-          <Text style={styles.loadingText}>Fetching secure endpoints...</Text>
-        </View>
-      ) : error ? (
-        <View style={styles.centerContainer}>
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={fetchUsers}>
-            <Text style={styles.retryButtonText}>Re-establish Connection</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        /* FlatList replaces RecyclerView layout definitions gracefully */
-        <FlatList
-          data={users}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <UserCard item={item} />}
-          contentContainerStyle={styles.listContainer}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#4F46E5']} />
-          }
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>Zero data buffers found.</Text>
-          }
-        />
-      )}
-    </SafeAreaView>
-  );
+  logEvent(eventType, details) {
+    const timestamp = new Date().toLocaleTimeString();
+    const logMessage = `[${timestamp}] ${eventType}: ${details}`;
+    
+    // Add new log to the start of the array to see recent events first
+    this.logs = [logMessage, ...this.logs];
+    
+    // Trigger the UI callback to re-render with new logs
+    this.updateUiCallback(this.logs);
+  }
 }
 
+class KeyboardController {
+  constructor(logger) {
+    this.logger = logger;
+  }
+
+  validateInput(text) {
+    if (!text || text.trim() === "") {
+      return "Error: Input cannot be empty";
+    }
+    if (text.length < 3) {
+      return "Error: Input too short (Min 3 chars)";
+    }
+    return "Valid";
+  }
+
+  handleSubmit(text, clearInputCallback) {
+    const validationStatus = this.validateInput(text);
+    this.logger.logEvent("Keyboard Input", `Submitted: "${text}" | Status: ${validationStatus}`);
+    
+    if (validationStatus === "Valid") {
+      clearInputCallback(); // Clear text field on success
+    }
+  }
+}
+
+class GestureController {
+  constructor(logger) {
+    this.logger = logger;
+  }
+
+  onTap() {
+    this.logger.logEvent("Touch Gesture", "Single Tap Detected");
+  }
+
+  onLongPress() {
+    this.logger.logEvent("Touch Gesture", "Long Press -> Context Menu Launched");
+  }
+
+  onSwipe(direction) {
+    this.logger.logEvent("Touch Gesture", `Swipe ${direction.toUpperCase()} detected`);
+  }
+}
+
+// ==========================================
+// Main Class-Based React Native Mobile App Layout
+// ==========================================
+
+export default class App extends Component {
+  constructor(props) {
+    super(props);
+    
+    // Component State holds UI data
+    this.state = {
+      inputText: '',
+      displayLogs: []
+    };
+
+    // Instantiate OOP core logic classes and inject logger dependency [cite: 5, 8]
+    this.logger = new EventLogger((updatedLogs) => {
+      this.setState({ displayLogs: updatedLogs });
+    });
+    
+    this.keyboardController = new KeyboardController(this.logger);
+    this.gestureController = new GestureController(this.logger);
+  }
+
+  render() {
+    return (
+      <SafeAreaView style={styles.container}>
+        {/* Title Header */}
+        <Text style={styles.header}>BIT4107 Input Handler</Text>
+
+        {/* 1. Keyboard Input Area */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Keyboard & Input Validation</Text>
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={styles.input}
+              placeholder="Type data here..."
+              placeholderTextColor="#999"
+              value={this.state.inputText}
+              onChangeText={(text) => this.setState({ inputText: text })}
+            />
+            <TouchableOpacity 
+              style={styles.submitButton}
+              onPress={() => this.keyboardController.handleSubmit(
+                this.state.inputText, 
+                () => this.setState({ inputText: '' })
+              )}
+            >
+              <Text style={styles.buttonText}>Submit</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* 2. Touch Gestures Interactive Simulation Layout */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Simulated Mobile Touch Gestures</Text>
+          <View style={styles.grid}>
+            <TouchableOpacity 
+              style={styles.gestureButton} 
+              onPress={() => this.gestureController.onTap()}
+            >
+              <Text style={styles.btnText}>Tap Screen</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={styles.gestureButton} 
+              onLongPress={() => this.gestureController.onLongPress()}
+            >
+              <Text style={styles.btnText}>Long Press</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={styles.gestureButton} 
+              onPress={() => this.gestureController.onSwipe("left")}
+            >
+              <Text style={styles.btnText}>Swipe Left</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={styles.gestureButton} 
+              onPress={() => this.gestureController.onSwipe("right")}
+            >
+              <Text style={styles.btnText}>Swipe Right</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* 3. Real-Time Application Event Logs Dashboard */}
+        <View style={[styles.card, { flex: 1 }]}>
+          <Text style={styles.sectionTitle}>Live Event Logs History</Text>
+          <ScrollView style={styles.logContainer}>
+            {this.state.displayLogs.length === 0 ? (
+              <Text style={styles.emptyLogText}>Interact with the app to generate logs...</Text>
+            ) : (
+              this.state.displayLogs.map((log, index) => (
+                <Text key={index} style={styles.logText}>{log}</Text>
+              ))
+            )}
+          </ScrollView>
+        </View>
+      </SafeAreaView>
+    );
+  }
+}
+
+// Stylesheet mapping for Mobile UI
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#f5f6fa',
+    paddingHorizontal: 15,
   },
   header: {
-    padding: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: 'bold',
-    color: '#111827',
-  },
-  securityBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ECFDF5',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  securityText: {
-    fontSize: 12,
-    color: '#065F46',
-    marginLeft: 4,
-    fontWeight: '500',
-  },
-  listContainer: {
-    padding: 16,
+    textAlign: 'center',
+    marginVertical: 20,
+    color: '#2f3640',
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  avatarContainer: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#EEF2F6',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 16,
-  },
-  infoContainer: {
-    flex: 1,
-  },
-  nameText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#111827',
-    marginBottom: 2,
-  },
-  companyText: {
-    fontSize: 13,
-    color: '#4F46E5',
-    fontWeight: '500',
-    marginBottom: 8,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  icon: {
-    marginRight: 6,
-  },
-  detailText: {
-    fontSize: 13,
-    color: '#4B5563',
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  loadingText: {
-    marginTop: 12,
-    color: '#6B7280',
-    fontSize: 15,
-  },
-  errorText: {
-    color: '#DC2626',
-    textAlign: 'center',
-    fontSize: 15,
-    marginBottom: 16,
-  },
-  retryButton: {
-    backgroundColor: '#4F46E5',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    backgroundColor: '#ffffff',
     borderRadius: 8,
+    padding: 15,
+    marginBottom: 15,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  retryButtonText: {
-    color: '#FFFFFF',
+  sectionTitle: {
+    fontSize: 15,
     fontWeight: '600',
+    color: '#7f8c8d',
+    marginBottom: 10,
+    textTransform: 'uppercase',
   },
-  emptyText: {
+  inputContainer: {
+    flexDirection: 'row',
+  },
+  input: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: '#dcdde1',
+    borderRadius: 6,
+    paddingHorizontal: 12,
+    height: 45,
+    color: '#2f3640',
+  },
+  submitButton: {
+    backgroundColor: '#4cd137',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 6,
+    marginLeft: 10,
+    paddingHorizontal: 20,
+  },
+  buttonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  gestureButton: {
+    backgroundColor: '#00a8ff',
+    width: '48%',
+    height: 50,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 6,
+    marginBottom: 10,
+  },
+  btnText: {
+    color: '#fff',
+    fontWeight: '500',
+  },
+  logContainer: {
+    flex: 1,
+    backgroundColor: '#2f3640',
+    borderRadius: 6,
+    padding: 10,
+  },
+  logText: {
+    color: '#4cd137',
+    fontFamily: 'Courier',
+    fontSize: 12,
+    marginBottom: 6,
+  },
+  emptyLogText: {
+    color: '#718093',
+    fontStyle: 'italic',
     textAlign: 'center',
-    color: '#9CA3AF',
-    marginTop: 40,
-  },
+    marginTop: 20,
+  }
 });
